@@ -1,0 +1,91 @@
+---
+# Scripts à installer dans /etc/profile.d
+profile_scripts:
+  - custom-aliases.sh
+  - custom-prompt.sh
+  - vagrant-cert.sh
+
+# Scripts à installer dans ~/bin
+bin_scripts:
+  - backup-clion.sh
+  - backup-idea.sh
+  - borg-diskforge
+  - borg-homeshield
+  - borg-restore
+  - c
+  - vagrant-clean.sh
+  - what-depends
+
+# Pages man utilisateur
+manpages:
+  - borg-diskforge.1
+  - borg-homeshield.1
+
+# Paquets système
+user_env_packages:
+  - bleachbit
+  - borgbackup
+  - btop
+  - btrfs-assistant
+  - cockpit
+  - dos2unix
+  - dosbox
+  - fastfetch
+  - gimagereader-gtk
+  - git
+  - gitg
+  - gnome-mahjongg
+  - gnuplot
+  - gparted
+  - gramps
+  - graphviz
+  - hardinfo2
+  - htop
+  - inotify-tools
+  - java-latest-openjdk
+  - jq
+  - keepassxc
+  - meld
+  - moreutils
+  - mtools
+  - ncdu
+  - nodejs
+  - npm
+  - nvtop
+  - parcellite
+  - plantuml
+  - python3-pip
+  - rpi-imager
+  - sharutils
+  - ShellCheck
+  - sqlitebrowser
+  - syncthing
+  - texstudio
+  - tree
+  - vim
+  - wget
+  - xclip
+  - xsel
+
+# AppImages
+appimage_apps:
+  - name: ancestris
+    url: https://www.ancestris.org/dl/pub/ancestris/releases/Ancestris13.AppImage
+    dest: "{{ lookup('env', 'HOME') }}/bin/ancestris"
+    desktop_name: Ancestris
+    categories: "Office;Genealogy;"
+    icon: ancestris
+
+# Flatpaks
+# Convention : ne lister ici QUE les applications qui ne sont PAS installables
+# via GNOME Logiciel (c.-à-d. absentes des remotes fedora/flathub et sans RPM).
+# Les apps disponibles dans GNOME Logiciel sont à installer manuellement via
+# l'interface, pas par ce rôle.
+flatpak_apps:
+  - com.freerdp.FreeRDP
+  - io.github.mike632t.x11-calc
+  - io.kinvolk.Headlamp
+  - io.podman_desktop.PodmanDesktop
+  - org.cockpit_project.CockpitClient
+  - org.gnome.World.PikaBackup
+  - org.nickvision.tubeconverter

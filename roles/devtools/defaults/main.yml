@@ -1,0 +1,98 @@
+---
+# ============================
+# Dépôts RPM
+# ============================
+rpm_repositories:
+  - name: vscode
+    description: Visual Studio Code
+    baseurl: https://packages.microsoft.com/yumrepos/vscode
+    gpgkey: https://packages.microsoft.com/keys/microsoft.asc
+    enabled: true
+    gpgcheck: true
+    repo_gpgcheck: true
+
+# ============================
+# VSCode
+# ============================
+install_vscode_insiders: false
+
+vscode_settings_file: "{{ lookup('env', 'HOME') }}/.config/Code/User/settings.json"
+vscode_settings:
+  telemetry.telemetryLevel: "off"
+  telemetry.enableCrashReporter: false
+  telemetry.enableTelemetry: false
+
+editors:
+  - name: code
+    enabled: true
+
+  - name: code-insiders
+    enabled: "{{ install_vscode_insiders }}"
+
+# Extensions VSCode à installer
+# Cœur du projet (Ansible, YAML, Bash, Make, Markdown, Docker, Git)
+vscode_extensions:
+  - redhat.ansible
+  - redhat.vscode-yaml
+  - mads-hartmann.bash-ide-vscode
+  - ms-vscode.makefile-tools
+  - DavidAnson.vscode-markdownlint
+  - ms-azuretools.vscode-docker
+  - eamodio.gitlens
+  # Langages / outils (rôle devtools)
+  - ms-python.python
+  - ms-vscode.cpptools
+  - rust-lang.rust-analyzer
+  - bbenoist.Vagrant
+  # Agent de codage IA
+  - kilocode.kilo-code
+
+# ============================
+# Paquets système
+# ============================
+docker_packages:
+  - docker-compose
+  - moby-engine
+
+c_cpp_packages:
+  - clang-tools-extra
+  - cmake
+  - cppcheck
+  - gcc
+  - gdb
+  - libasan
+  - libubsan
+  - meson
+  - ncurses
+  - ncurses-devel
+  - ninja-build
+  - pcre2
+  - pcre2-devel
+  - valgrind
+
+rust_packages:
+  - cargo
+  - ripgrep
+  - rust
+  - rust-src
+
+package_groups:
+  - name: c_cpp
+    enabled: true
+    packages: "{{ c_cpp_packages }}"
+
+  - name: rust
+    enabled: true
+    packages: "{{ rust_packages }}"
+
+# ============================
+# JetBrains Toolbox
+# ============================
+# Peut être surchargé dans group_vars/all.yml
+jetbrains_version: "2.3.2.31487"
+jetbrains_url: "https://download.jetbrains.com/toolbox/jetbrains-toolbox-{{ jetbrains_version }}.tar.gz"
+jetbrains_checksum_url: "https://download.jetbrains.com/toolbox/jetbrains-toolbox-{{ jetbrains_version }}.tar.gz.sha256"
+
+jetbrains_archive: "/tmp/jetbrains-toolbox-{{ jetbrains_version }}.tar.gz"
+jetbrains_install_dir: "/opt/jetbrains-toolbox"
+jetbrains_symlink: "/usr/local/bin/jetbrains-toolbox"

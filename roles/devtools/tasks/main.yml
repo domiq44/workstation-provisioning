@@ -1,0 +1,40 @@
+---
+- name: Ajouter les dépôts RPM
+  ansible.builtin.include_tasks: repos.yml
+  tags:
+    - devtools::repos
+
+- name: Installer les éditeurs de code
+  ansible.builtin.include_tasks: editors.yml
+  tags:
+    - devtools::editors
+
+- name: Installer les paquets système
+  ansible.builtin.include_tasks: packages.yml
+  tags:
+    - devtools::packages
+
+- name: Installer Docker
+  ansible.builtin.include_tasks: docker.yml
+  when: workstation_enable_docker | default(false)
+  tags:
+    - devtools::docker
+
+- name: Installer VSCode
+  ansible.builtin.include_tasks: vscode.yml
+  tags:
+    - devtools::vscode
+
+- name: Installer JetBrains Toolbox
+  ansible.builtin.include_tasks: jetbrains.yml
+  tags:
+    - devtools::jetbrains
+
+- name: Installer paquets de développement supplémentaires
+  become: true
+  ansible.builtin.dnf:
+    name: "{{ workstation_extra_dev_packages }}"
+    state: present
+  when: workstation_extra_dev_packages | default([]) | length > 0
+  tags:
+    - devtools::extra_packages

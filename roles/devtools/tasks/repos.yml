@@ -1,0 +1,13 @@
+---
+- name: Gérer les dépôts RPM
+  become: true
+  ansible.builtin.yum_repository:
+    name: "{{ item.name }}"
+    description: "{{ item.description }}"
+    baseurl: "{{ item.baseurl }}"
+    gpgkey: "{{ item.gpgkey }}"
+    enabled: "{{ item.enabled | bool }}"
+    gpgcheck: "{{ item.gpgcheck }}"
+    repo_gpgcheck: "{{ item.repo_gpgcheck }}"
+    state: "{{ 'present' if item.enabled | bool else 'absent' }}"
+  loop: "{{ rpm_repositories }}"

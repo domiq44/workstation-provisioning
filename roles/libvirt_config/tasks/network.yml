@@ -1,0 +1,112 @@
+---
+# ===================================================================
+# 1. Config utilisateur libvirt
+# ===================================================================
+
+- name: 1.1 Créer ~/.config/libvirt
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.config/libvirt"
+    state: directory
+    mode: "0755"
+
+- name: 1.2 Configurer virsh (qemu:///system)
+  ansible.builtin.copy:
+    dest: "{{ lookup('env', 'HOME') }}/.config/libvirt/libvirt.conf"
+    content: 'uri_default = "qemu:///system"'
+    mode: "0644"
+
+# ===================================================================
+# 2. Réseau libvirt : détection, correction, création
+# ===================================================================
+
+# --- 2.1 Détecter si vagrant-libvirt existe (il utilise virbr0)
+- name: 2.1 Vérifier si le réseau vagrant-libvirt existe
+  community.libvirt.virt_net:
+    state: list
+  register: virt_networks
+  failed_when: "virt_networks.failed"
+  changed_when: false
+
+- name: 2.2 Définir si virbr0 est réservé par vagrant-libvirt
+  ansible.builtin.set_fact:
+    virbr0_reserved: "{{ virt_networks.networks | default([]) | selectattr('name', 'equalto', 'vagrant-libvirt') | list | length > 0 }}"
+
+# --- 2.3 Lire l'UUID et le MAC du template RPM default
+- name: 2.3 Lire le template XML default
+  become: true
+  ansible.builtin.slurp:
+    src: /usr/share/libvirt/networks/default.xml
+  register: default_xml_raw
+  when: not virbr0_reserved
+
+- name: 2.3 Préparer le fallback MAC déterministe
+  ansible.builtin.set_fact:
+    libvirt_mac_fallback: "52:54:00:{{ (ansible_facts['machine_id'] | hash('sha1'))[0:2] }}:{{ (ansible_facts['machine_id'] | hash('sha1'))[2:4] }}:{{ (ansible_facts['machine_id'] | hash('sha1'))[4:6] }}"
+  when: not virbr0_reserved
+
+- name: 2.3 Extraire UUID et MAC (ou générer de façon déterministe)
+  ansible.builtin.set_fact:
+    libvirt_default_uuid: "{{ (default_xml_raw.content | b64decode) | regex_search('<uuid>(.*?)</uuid>', '\\1') | default(ansible_facts['machine_id'] | to_uuid, true) }}"
+    libvirt_default_mac: "{{ (default_xml_raw.content | b64decode) | regex_search(\"<mac address='(.*?)'/>\", '\\1') | default(libvirt_mac_fallback, true) }}"
+  when: not virbr0_reserved
+
+# --- 2.4 Déployer le XML default corrigé dans /etc/libvirt/qemu/networks/
+- name: 2.4 Déployer le XML default corrigé
+  become: true
+  ansible.builtin.template:
+    src: default.xml.j2
+    dest: /etc/libvirt/qemu/networks/default.xml
+    mode: "0644"
+  when: not virbr0_reserved
+
+# --- 2.5 Vérifier si le réseau default existe
+- name: 2.5 Vérifier si le réseau default est listé
+  community.libvirt.virt_net:
+    state: list
+  register: virt_net_list
+  changed_when: false
+
+- name: 2.6 Définir si le réseau default existe
+  ansible.builtin.set_fact:
+    libvirt_default_exists: "{{ virt_net_list.networks | default([]) | selectattr('name', 'equalto', 'default') | list | length > 0 }}"
+
+# --- 2.7 Créer le réseau default si absent
+- name: 2.7 Créer réseau default si absent et virbr0 libre
+  community.libvirt.virt_net:
+    name: default
+    state: define
+    xml: "{{ lookup('file', '/etc/libvirt/qemu/networks/default.xml') }}"
+  register: net_define
+  changed_when: net_define.changed
+  failed_when: "net_define.failed"
+  when: not libvirt_default_exists and not virbr0_reserved
+
+# --- 2.7 Vérifier état du réseau default
+- name: 2.7 Vérifier si le réseau default est actif
+  community.libvirt.virt_net:
+    state: list
+  register: net_info
+  failed_when: "net_info.failed"
+  changed_when: false
+  when: not virbr0_reserved
+
+# --- 2.8 Démarrer le réseau default si inactif
+- name: 2.8 Démarrer réseau default si inactif
+  community.libvirt.virt_net:
+    name: default
+    state: active
+  when:
+    - not virbr0_reserved
+    - net_info.networks | default([]) | selectattr('name', 'equalto', 'default') | list | first | state != 'active'
+  register: net_start
+  failed_when: "net_start.failed"
+  changed_when: net_start.changed
+
+# --- 2.9 Activer autostart
+- name: 2.9 Activer autostart réseau default
+  community.libvirt.virt_net:
+    name: default
+    state: present
+    autostart: yes
+  when: not virbr0_reserved
+  changed_when: false

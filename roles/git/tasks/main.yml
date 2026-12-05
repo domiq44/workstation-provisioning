@@ -1,0 +1,9 @@
+---
+- name: Configurer SSH et clé GitHub
+  ansible.builtin.include_tasks: ssh.yml
+
+- name: Gérer les clés GitHub via l'API
+  ansible.builtin.include_tasks: github_api.yml
+
+- name: Installer les fichiers de configuration
+  ansible.builtin.include_tasks: config.yml

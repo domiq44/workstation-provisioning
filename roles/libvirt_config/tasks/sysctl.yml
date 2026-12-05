@@ -1,0 +1,42 @@
+---
+# ===================================================================
+# 6. Activer ip_forward
+# ===================================================================
+
+- name: 6.1 Activer net.ipv4.ip_forward
+  become: true
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/99-ipforward.conf
+
+# ===================================================================
+# 7. Désactiver rp_filter (Wi‑Fi + virbr0)
+# ===================================================================
+
+- name: 7.1 Désactiver rp_filter (all, interface Internet)
+  become: true
+  ansible.posix.sysctl:
+    name: "{{ item }}"
+    value: "0"
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/99-rpfilter.conf
+  loop:
+    - net.ipv4.conf.all.rp_filter
+    - "net.ipv4.conf.{{ internet_iface }}.rp_filter"
+  when: internet_iface | length > 0
+
+- name: 7.2 Désactiver rp_filter sur virbr0 (si l'interface existe)
+  become: true
+  ansible.posix.sysctl:
+    name: net.ipv4.conf.virbr0.rp_filter
+    value: "0"
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/99-rpfilter.conf
+  when:
+    - internet_iface | length > 0
+    - "'virbr0' in (nmcli_devices.stdout_lines | map('regex_replace', ':.*', '') | list)"

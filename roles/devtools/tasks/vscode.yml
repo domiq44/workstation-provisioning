@@ -1,0 +1,34 @@
+---
+- name: Installer le paquet VSCode
+  become: true
+  ansible.builtin.dnf:
+    name: code
+    state: present
+
+- name: Installer les extensions VSCode
+  ansible.builtin.command: code --install-extension {{ item }}
+  loop: "{{ vscode_extensions }}"
+  loop_control:
+    label: "{{ item }}"
+  register: vscode_extension_result
+  changed_when: "'already installed' not in vscode_extension_result.stdout"
+  when: not ansible_check_mode
+
+- name: Créer le dossier de configuration VSCode
+  ansible.builtin.file:
+    path: "{{ vscode_settings_file | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Générer settings.json VSCode
+  ansible.builtin.template:
+    src: "settings.json.j2"
+    dest: "{{ vscode_settings_file }}"
+    mode: "0644"
+    backup: true
+  register: vscode_settings_result
+
+- name: Afficher la sauvegarde settings.json
+  ansible.builtin.debug:
+    msg: "Sauvegarde créée : {{ vscode_settings_result.backup_file }}"
+  when: vscode_settings_result.backup_file is defined

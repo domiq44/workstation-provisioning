@@ -1,0 +1,22 @@
+---
+# ===================================================================
+# 9. Installer plugins vagrant-libvirt + vagrant-mutate
+# ===================================================================
+
+- name: 9.0 Lister les plugins vagrant installés
+  # Aucun module Ansible natif pour gérer les plugins Vagrant
+  ansible.builtin.command: vagrant plugin list
+  register: vagrant_plugins
+  changed_when: false
+
+- name: 9.1 Installer plugin vagrant-libvirt
+  # Aucun module Ansible natif pour gérer les plugins Vagrant
+  ansible.builtin.command: vagrant plugin install vagrant-libvirt
+  register: vagrant_plugin_install
+  changed_when: "'vagrant-libvirt' not in vagrant_plugins.stdout"
+
+- name: 9.2 Installer plugin vagrant-mutate
+  # Aucun module Ansible natif pour gérer les plugins Vagrant
+  ansible.builtin.command: vagrant plugin install vagrant-mutate
+  register: vagrant_mutate_install
+  changed_when: "'vagrant-mutate' not in vagrant_plugins.stdout"

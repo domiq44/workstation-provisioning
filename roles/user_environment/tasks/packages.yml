@@ -1,0 +1,93 @@
+---
+- name: Mise à jour du cache DNF
+  become: true
+  ansible.builtin.dnf:
+    update_cache: true
+
+- name: Installation des paquets système
+  become: true
+  ansible.builtin.dnf:
+    name: "{{ user_env_packages }}"
+    state: present
+
+- name: Installer flatpak si absent
+  become: true
+  ansible.builtin.dnf:
+    name: flatpak
+    state: present
+
+- name: Ajouter le dépôt Flathub
+  become: true
+  ansible.builtin.command: flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+  changed_when: false
+
+- name: Installer les Flatpaks
+  community.general.flatpak:
+    name: "{{ item }}"
+    remote: flathub
+    state: present
+  loop: "{{ flatpak_apps }}"
+  loop_control:
+    label: "{{ item }}"
+  when: not ansible_check_mode
+
+- name: Créer le dossier ~/.local/share/applications
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.local/share/applications"
+    state: directory
+    mode: "0755"
+
+- name: S'assurer que ~/bin existe pour les AppImages
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/bin"
+    state: directory
+    mode: "0755"
+
+- name: Télécharger les AppImages
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ item.dest }}"
+    mode: "0755"
+    force: false
+    checksum: "{{ item.checksum | default(omit) }}"
+  loop: "{{ appimage_apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not ansible_check_mode
+
+- name: Créer les fichiers .desktop pour les AppImages
+  ansible.builtin.copy:
+    dest: "{{ lookup('env', 'HOME') }}/.local/share/applications/{{ item.name }}.desktop"
+    mode: "0644"
+    force: false
+    content: |
+      [Desktop Entry]
+      Name={{ item.desktop_name }}
+      Exec={{ item.dest }}
+      Icon={{ item.icon }}
+      Type=Application
+      Categories={{ item.categories }}
+      Terminal=false
+  loop: "{{ appimage_apps }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not ansible_check_mode
+
+- name: Rafraîchir la base de données des applications
+  ansible.builtin.command: update-desktop-database {{ lookup('env', 'HOME') }}/.local/share/applications/
+  changed_when: false
+
+- name: Rafraîchir la base de données système
+  become: true
+  ansible.builtin.command: update-desktop-database /usr/share/applications/
+  changed_when: false
+
+- name: Informer de la nécessité de recharger le menu
+  ansible.builtin.debug:
+    msg: >-
+      Les fichiers .desktop des AppImages ont été créés dans
+      ~/.local/share/applications/. Le menu du bureau
+      (Cinnamon, GNOME, KDE, etc.) peut nécessiter un redémarrage de session
+      pour afficher les nouvelles entrées. Vous pouvez aussi tenter :
+      killall -HUP cinnamon   (ou gnome-shell / xfce4-panel / mate-panel)
+  when: not ansible_check_mode

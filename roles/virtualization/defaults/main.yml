@@ -1,0 +1,9 @@
+---
+# Utilisateur cible pour l'ajout aux groupes de virtualisation
+virtualization_user: "{{ lookup('env', 'USER') }}"
+
+# Paquets de virtualisation à installer
+virtualization_packages:
+  - "@virtualization"
+  - virt-manager
+  - bridge-utils

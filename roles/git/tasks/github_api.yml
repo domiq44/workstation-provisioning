@@ -1,0 +1,77 @@
+---
+# -------------------------------------------------------------------
+# 6. Synchronisation de la clé SSH GitHub via l'API
+# -------------------------------------------------------------------
+- name: Lister les clés SSH GitHub existantes
+  ansible.builtin.uri:
+    url: "https://api.github.com/user/keys"
+    method: GET
+    headers:
+      Authorization: "token {{ github_token }}"
+      Accept: "application/vnd.github+json"
+    return_content: true
+  register: github_keys_response
+  when: github_token | length > 0
+  no_log: true
+  tags:
+    - git::github_api
+
+- name: Extraire la liste des clés GitHub
+  ansible.builtin.set_fact:
+    github_keys: "{{ github_keys_response.json | default([]) }}"
+  when: github_token | length > 0
+  tags:
+    - git::github_api
+
+- name: Détecter si une clé GitHub identique existe (même nom et même valeur)
+  ansible.builtin.set_fact:
+    github_key_identical_exists: >-
+      {{ github_keys
+         | selectattr('title', 'equalto', git_github_key_name)
+         | selectattr('key', 'equalto', github_pubkey)
+         | list | length > 0 }}
+  when: github_token | length > 0 and github_key_local.stat.exists
+  tags:
+    - git::github_api
+
+- name: Supprimer les clés GitHub obsolètes
+  ansible.builtin.uri:
+    url: "https://api.github.com/user/keys/{{ item.id }}"
+    method: DELETE
+    headers:
+      Authorization: "token {{ github_token }}"
+      Accept: "application/vnd.github+json"
+    status_code: [200, 201, 202, 204]
+  loop: >-
+    {{ (github_keys
+        | selectattr('title', 'equalto', git_github_key_name)
+        | rejectattr('key', 'equalto', github_pubkey)
+        | list)
+       + (github_keys
+          | selectattr('key', 'equalto', github_pubkey)
+          | rejectattr('title', 'equalto', git_github_key_name)
+          | list) }}
+  when: github_token | length > 0 and github_key_local.stat.exists
+  no_log: true
+  tags:
+    - git::github_api
+
+- name: Créer la clé SSH sur GitHub si nécessaire
+  ansible.builtin.uri:
+    url: "https://api.github.com/user/keys"
+    method: POST
+    headers:
+      Authorization: "token {{ github_token }}"
+      Accept: "application/vnd.github+json"
+    body_format: json
+    body:
+      title: "{{ git_github_key_name }}"
+      key: "{{ github_pubkey }}"
+    status_code: [200, 201, 202, 204]
+  when:
+    - github_token | length > 0
+    - not github_key_identical_exists
+    - github_key_local.stat.exists
+  no_log: true
+  tags:
+    - git::github_api

@@ -1,0 +1,15 @@
+---
+- name: Installer .vimrc personnalisé
+  ansible.builtin.copy:
+    src: vimrc
+    dest: "{{ lookup('env', 'HOME') }}/.vimrc"
+    owner: "{{ lookup('env', 'USER') }}"
+    group: "{{ lookup('env', 'USER') }}"
+    mode: "0644"
+    backup: true
+  register: vimrc_result
+
+- name: Afficher la sauvegarde vimrc
+  ansible.builtin.debug:
+    msg: "Sauvegarde créée : {{ vimrc_result.backup_file }}"
+  when: vimrc_result.backup_file is defined
