@@ -54,11 +54,12 @@
 # -------------------------------------------------------------------
 - name: Supprimer toutes les anciennes entrées GitHub dans known_hosts
   # Aucun module Ansible natif ne permet de supprimer une entrée known_hosts (le module known_hosts n'ajoute que)
+  # rc=255 = fichier known_hosts absent (première installation) : rien à supprimer, ce n'est pas une erreur
   ansible.builtin.command: >
     ssh-keygen -R github.com -f {{ lookup('env', 'HOME') }}/.ssh/known_hosts
   register: remove_github_known_hosts
   changed_when: false
-  failed_when: "remove_github_known_hosts.rc not in [0, 1]"
+  failed_when: "remove_github_known_hosts.rc not in [0, 1, 255]"
   tags:
     - git::ssh
 
