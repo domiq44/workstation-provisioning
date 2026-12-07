@@ -1,0 +1,113 @@
+---
+# ===================================================================
+# 3. firewalld : NAT + masquerade + source
+# ===================================================================
+
+- name: 2.10 Vérifier que firewalld est actif
+  # ansible.posix.firewalld n'expose pas de tâche de vérification d'état standalone
+  ansible.builtin.command: firewall-cmd --state
+  become: true
+  register: firewalld_active
+  failed_when: "firewalld_active.rc not in [0, 1]"
+  changed_when: false
+
+- name: 3.1 Ajouter masquerade dans la zone libvirt
+  become: true
+  ansible.posix.firewalld:
+    zone: libvirt
+    masquerade: true
+    permanent: true
+    state: enabled
+  when: firewalld_active.rc == 0
+
+- name: 3.2 Ajouter forward dans la zone libvirt
+  become: true
+  ansible.posix.firewalld:
+    zone: libvirt
+    forward: true
+    permanent: true
+    state: enabled
+  when: firewalld_active.rc == 0
+
+- name: 3.3 Ajouter la source 192.168.121.0/24 dans la zone libvirt
+  become: true
+  ansible.posix.firewalld:
+    zone: libvirt
+    source: 192.168.121.0/24
+    permanent: true
+    state: enabled
+  when: firewalld_active.rc == 0
+
+# ===================================================================
+# 4. Règles directes pour contourner Docker
+# (firewalld --direct n'a pas d'équivalent ansible.posix.firewalld)
+# ===================================================================
+
+- name: 4.1 Vérifier si la règle FORWARD -i virbr0 existe
+  # ansible.posix.firewalld ne supporte pas les règles --direct
+  become: true
+  ansible.builtin.command: firewall-cmd --direct --get-rules ipv4 filter FORWARD
+  register: fw_dir1_query
+  failed_when: "fw_dir1_query.rc not in [0, 1]"
+  changed_when: false
+  when: firewalld_active.rc == 0
+
+- name: 4.1 Autoriser FORWARD -i virbr0
+  # ansible.posix.firewalld ne supporte pas les règles --direct
+  become: true
+  ansible.builtin.command: firewall-cmd --permanent --direct --add-rule ipv4 filter FORWARD 0 -i virbr0 -j ACCEPT
+  register: fw_dir1
+  failed_when: "fw_dir1.failed"
+  changed_when: "fw_dir1_query.stdout | default('') is not search('-i virbr0')"
+  when: firewalld_active.rc == 0 and (fw_dir1_query.stdout | default('') is not search('-i virbr0'))
+
+- name: 4.2 Vérifier si la règle FORWARD -o virbr0 existe
+  # ansible.posix.firewalld ne supporte pas les règles --direct
+  become: true
+  ansible.builtin.command: firewall-cmd --direct --get-rules ipv4 filter FORWARD
+  register: fw_dir2_query
+  failed_when: "fw_dir2_query.rc not in [0, 1]"
+  changed_when: false
+  when: firewalld_active.rc == 0
+
+- name: 4.2 Autoriser FORWARD -o virbr0
+  # ansible.posix.firewalld ne supporte pas les règles --direct
+  become: true
+  ansible.builtin.command: firewall-cmd --permanent --direct --add-rule ipv4 filter FORWARD 0 -o virbr0 -j ACCEPT
+  register: fw_dir2
+  failed_when: "fw_dir2.failed"
+  changed_when: "fw_dir2_query.stdout | default('') is not search('-o virbr0')"
+  when: firewalld_active.rc == 0 and (fw_dir2_query.stdout | default('') is not search('-o virbr0'))
+
+# ===================================================================
+# 5. Détection interface Internet (Wi‑Fi ou Ethernet)
+# ===================================================================
+
+- name: 5.1 Détecter interface Internet active
+  ansible.builtin.command: nmcli -t -f DEVICE,STATE d
+  register: nmcli_devices
+  changed_when: false
+
+- name: 5.2 Extraire interface active
+  ansible.builtin.set_fact:
+    internet_iface: "{{ nmcli_devices.stdout_lines | select('search', ':connected') | map('regex_replace', ':connected', '') | list | first }}"
+
+- name: 5.3 Ajouter interface Internet dans zone public
+  become: true
+  ansible.posix.firewalld:
+    zone: public
+    interface: "{{ internet_iface }}"
+    permanent: true
+    state: enabled
+  when: firewalld_active.rc == 0 and internet_iface | length > 0
+
+# ===================================================================
+# 8. Recharger firewalld
+# ===================================================================
+
+- name: 8.2 Recharger firewalld
+  # ansible.posix.firewalld ne propose pas de tâche de reload explicite standalone ; requis après les règles --direct
+  become: true
+  ansible.builtin.command: firewall-cmd --reload
+  changed_when: false
+  when: firewalld_active.rc == 0

@@ -1,0 +1,15 @@
+---
+- name: Installer les paquets éditeurs
+  become: true
+  ansible.builtin.dnf:
+    name: "{{ item.name }}"
+    state: present
+  loop: "{{ editors }}"
+  when: item.enabled
+
+- name: Désinstaller VSCode Insiders si désactivé
+  become: true
+  ansible.builtin.dnf:
+    name: code-insiders
+    state: absent
+  when: not install_vscode_insiders

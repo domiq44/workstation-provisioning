@@ -1,0 +1,14 @@
+---
+git_user_name: "Votre Nom"
+git_user_email: "vous@example.com"
+git_github_user: "votre-compte-github"
+
+git_ssh_key_path: "{{ lookup('env', 'HOME') }}/.ssh/id_github"
+git_github_key_name_prefix: "fedora-"
+
+# Token GitHub optionnel (désactive les appels API si vide)
+github_token: ""
+
+# Dépôt GitHub de test pour la vérification d'accès SSH (lecture seule)
+# Exemple: "votre-compte/dotfiles.git"
+git_test_repo: ""

@@ -1,0 +1,102 @@
+---
+- name: Setup complet Fedora
+  hosts: all
+
+  pre_tasks:
+    # ---------------------------------------------------------------
+    # Mise à jour du système (optionnel, désactivée par défaut)
+    # ---------------------------------------------------------------
+    - name: Mettre à jour le cache DNF
+      become: true
+      ansible.builtin.dnf:
+        update_cache: true
+      when: workstation_update_system | default(false)
+
+    - name: Mettre à jour tous les paquets système
+      become: true
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+      when: workstation_update_system | default(false)
+
+  roles:
+
+    # ---------------------------------------------------------------
+    # Environnement utilisateur (fusion des anciens petits rôles)
+    # ---------------------------------------------------------------
+    - role: user_environment
+      tags:
+        - user_env
+        - user_env::bash
+        - user_env::binfiles
+        - user_env::dotfiles
+        - user_env::packages
+        - user_env::vagrant
+
+    # ---------------------------------------------------------------
+    # Outils de développement
+    # ---------------------------------------------------------------
+    - role: devtools
+      tags:
+        - devtools
+        - devtools::repos
+        - devtools::editors
+        - devtools::packages
+        - devtools::docker
+        - devtools::vscode
+        - devtools::jetbrains
+        - devtools::extra_packages
+
+    # ---------------------------------------------------------------
+    # Git + SSH + API GitHub
+    # ---------------------------------------------------------------
+    - role: git
+      tags:
+        - git
+        - git::ssh
+        - git::config
+        - git::github_api
+    # Toujours exécuté → pas de condition
+
+    # ---------------------------------------------------------------
+    # Virtualisation (contrôlée par variable globale)
+    # ---------------------------------------------------------------
+    - role: virtualization
+      tags:
+        - virtualization
+        - virtualization::packages
+        - virtualization::libvirtd
+        - virtualization::groups
+        - virtualization::polkit
+      when: workstation_enable_virtualization | default(false)
+
+    # ---------------------------------------------------------------
+    # Configuration avancée libvirt (uniquement sur l’hôte)
+    # ---------------------------------------------------------------
+    - role: libvirt_config
+      tags:
+        - virtualization
+        - virtualization::libvirt_config
+        - libvirt_fix
+      when:
+        - workstation_enable_virtualization | default(false)
+        - ansible_facts.virtualization_role != "guest"
+
+  post_tasks:
+    # ---------------------------------------------------------------
+    # Notification de fin de provisioning
+    # ---------------------------------------------------------------
+    - name: Afficher le résumé du provisioning
+      ansible.builtin.debug:
+        msg: "✔ Provisioning terminé sur {{ inventory_hostname }}"
+
+    - name: Envoyer une notification via webhook (si configuré)
+      ansible.builtin.uri:
+        url: "{{ provision_notify_webhook }}"
+        method: POST
+        body_format: json
+        body:
+          host: "{{ inventory_hostname }}"
+          status: "success"
+          msg: "Provisioning terminé avec succès"
+      when: provision_notify_webhook | default('') | length > 0

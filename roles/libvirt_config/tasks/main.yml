@@ -1,0 +1,12 @@
+---
+- name: Configurer le réseau libvirt
+  ansible.builtin.include_tasks: network.yml
+
+- name: Configurer firewalld
+  ansible.builtin.include_tasks: firewall.yml
+
+- name: Configurer les sysctl
+  ansible.builtin.include_tasks: sysctl.yml
+
+- name: Installer les plugins Vagrant
+  ansible.builtin.include_tasks: vagrant.yml

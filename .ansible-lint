@@ -1,0 +1,18 @@
+---
+skip_list:
+  - var-naming
+  - command-instead-of-module
+  - comments-indentation
+  - yaml
+  # community.libvirt.virt_net utilise des valeurs state non standard (list, define, present)
+  - args[module]
+  # Mise à jour système optionnelle (workstation_update_system), non idempotente par nature
+  - package-latest
+
+exclude_paths:
+  - .kilo/
+  - .ansible/
+  - .vault/
+  - logs/
+
+verbosity: 1

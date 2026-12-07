@@ -1,0 +1,137 @@
+---
+# -------------------------------------------------------------------
+# 0. Lire le machine-id et définir les variables
+# -------------------------------------------------------------------
+- name: Lire le machine-id
+  ansible.builtin.slurp:
+    src: /etc/machine-id
+  register: machine_id_raw
+
+- name: Définir les variables liées à la clé GitHub
+  ansible.builtin.set_fact:
+    git_machine_id: "{{ machine_id_raw.content | b64decode | trim }}"
+    git_github_key_name: "{{ git_github_key_name_prefix }}{{ (machine_id_raw.content | b64decode | trim)[:12] }}"
+
+# -------------------------------------------------------------------
+# 1. Créer ~/.ssh
+# -------------------------------------------------------------------
+- name: Créer ~/.ssh
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.ssh"
+    state: directory
+    mode: "0700"
+    owner: "{{ lookup('env', 'USER') }}"
+    group: "{{ lookup('env', 'USER') }}"
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 2. Vérifier si la clé SSH locale existe
+# -------------------------------------------------------------------
+- name: Vérifier si la clé SSH GitHub existe localement
+  ansible.builtin.stat:
+    path: "{{ git_ssh_key_path }}"
+  register: github_key_local
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 3. Générer la clé SSH locale si absente
+# -------------------------------------------------------------------
+- name: Générer une clé SSH dédiée à GitHub (si absente)
+  community.crypto.openssh_keypair:
+    path: "{{ git_ssh_key_path }}"
+    type: ed25519
+    owner: "{{ lookup('env', 'USER') }}"
+    group: "{{ lookup('env', 'USER') }}"
+    mode: "0600"
+  when: not github_key_local.stat.exists
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 4.1 Nettoyer les anciennes entrées GitHub dans known_hosts
+# -------------------------------------------------------------------
+- name: Supprimer toutes les anciennes entrées GitHub dans known_hosts
+  # Aucun module Ansible natif ne permet de supprimer une entrée known_hosts (le module known_hosts n'ajoute que)
+  # rc=255 = fichier known_hosts absent (première installation) : rien à supprimer, ce n'est pas une erreur
+  ansible.builtin.command: >
+    ssh-keygen -R github.com -f {{ lookup('env', 'HOME') }}/.ssh/known_hosts
+  register: remove_github_known_hosts
+  changed_when: false
+  failed_when: "remove_github_known_hosts.rc not in [0, 1, 255]"
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 4.2 Ajouter GitHub à known_hosts
+# -------------------------------------------------------------------
+- name: Ajouter GitHub à known_hosts (clé ED25519 uniquement)
+  ansible.builtin.known_hosts:
+    name: github.com
+    key: "{{ lookup('pipe', 'ssh-keyscan -t ed25519 github.com 2>/dev/null') }}"
+    path: "{{ lookup('env', 'HOME') }}/.ssh/known_hosts"
+    state: present
+  changed_when: false
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 5. Lire la clé publique locale
+# -------------------------------------------------------------------
+- name: Lire la clé publique GitHub locale
+  ansible.builtin.slurp:
+    src: "{{ git_ssh_key_path }}.pub"
+  register: github_pubkey_raw
+  when: github_key_local.stat.exists
+  tags:
+    - git::ssh
+
+- name: Définir la clé publique GitHub
+  ansible.builtin.set_fact:
+    github_pubkey: "{{ github_pubkey_raw.content | b64decode | trim }}"
+  when: github_key_local.stat.exists
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 11. Tester l'accès SSH à GitHub
+# -------------------------------------------------------------------
+- name: Tester l'accès SSH à GitHub
+  # Aucun module Ansible natif ne permet de tester une connexion SSH sortante vers un hôte distant
+  ansible.builtin.command: ssh -T git@github.com
+  register: github_ssh_test
+  # Test diagnostique optionnel : l'échec ne doit pas bloquer le provisioning
+  failed_when: false
+  changed_when: false
+  when: github_token | length > 0
+  tags:
+    - git::ssh
+
+- name: Afficher le résultat du test SSH GitHub
+  ansible.builtin.debug:
+    msg: "{{ github_ssh_test.stderr }}"
+  when: github_token | length > 0
+  tags:
+    - git::ssh
+
+# -------------------------------------------------------------------
+# 12. Tester l'accès au dépôt GitHub
+# -------------------------------------------------------------------
+- name: Tester l'accès au dépôt GitHub (lecture seule)
+  # Aucun module Ansible natif ne couvre git ls-remote
+  ansible.builtin.command: git ls-remote git@github.com:{{ git_test_repo }}
+  register: github_repo_test
+  # Test diagnostique optionnel : l'échec ne doit pas bloquer le provisioning
+  failed_when: false
+  changed_when: false
+  when: github_token | length > 0 and git_test_repo | length > 0
+  tags:
+    - git::ssh
+
+- name: Afficher le résultat du test d'accès au dépôt
+  ansible.builtin.debug:
+    msg: "{{ github_repo_test.stdout }}"
+  when: github_token | length > 0 and git_test_repo | length > 0
+  tags:
+    - git::ssh

@@ -1,0 +1,62 @@
+---
+# Variables configurables pour workstation-provisioning
+#
+# Copiez ce fichier vers group_vars/all.yml et adaptez selon vos besoins.
+# Le fichier all.yml est gitignoré : il ne doit pas être versionné.
+
+# ---------------------------------------------------------------
+# Activation des fonctionnalités
+# Tout activé par défaut pour une installation complète.
+# Désactivez uniquement ce dont vous n'avez pas besoin.
+# ---------------------------------------------------------------
+workstation_enable_docker: true
+workstation_enable_virtualization: true
+workstation_enable_vagrant: true
+
+# ---------------------------------------------------------------
+# Mise à jour du système (optionnel, désactivée par défaut)
+# ---------------------------------------------------------------
+# Si activé, un dnf update est exécuté avant l'installation des rôles.
+# Déconseillé en production : non idempotent et peut être long.
+workstation_update_system: false
+
+# ---------------------------------------------------------------
+# Paquets de développement supplémentaires
+# ---------------------------------------------------------------
+workstation_extra_dev_packages: []
+
+# ---------------------------------------------------------------
+# Variables Git & GitHub
+# ---------------------------------------------------------------
+git_user_name: "Votre Nom"
+git_user_email: "vous@example.com"
+git_github_user: "votre-compte-github"
+
+git_ssh_key_path: "{{ lookup('env', 'HOME') }}/.ssh/id_github"
+git_github_key_name_prefix: "fedora-"
+
+# Token GitHub optionnel (désactive les appels API si vide)
+github_token: ""
+
+# ---------------------------------------------------------------
+# Dépôt de test GitHub (optionnel)
+# ---------------------------------------------------------------
+git_test_repo: "votre-compte-github/dotfiles.git"
+
+# ---------------------------------------------------------------
+# JetBrains Toolbox
+# ---------------------------------------------------------------
+jetbrains_version: "2.3.2.31487"
+
+# ---------------------------------------------------------------
+# Vagrant (box utilisée par le test d'intégration)
+# ---------------------------------------------------------------
+vagrant_box: "fedora43-libvirt"
+vagrant_box_url: "https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/x86_64/images/Fedora-Cloud-Base-Vagrant-libvirt-43-1.6.x86_64.vagrant.libvirt.box"
+
+# ---------------------------------------------------------------
+# Notification de fin de provisioning
+# ---------------------------------------------------------------
+# Si renseigné, une requête POST JSON est envoyée à cette URL à la fin du provisioning.
+# Exemple : webhook Slack, Discord, ou tout endpoint HTTP récepteur.
+provision_notify_webhook: ""

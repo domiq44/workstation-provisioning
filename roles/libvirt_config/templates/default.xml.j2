@@ -1,0 +1,16 @@
+<network>
+  <name>default</name>
+  <uuid>{{ libvirt_default_uuid }}</uuid>
+  <forward mode='nat'>
+    <nat>
+      <port start='1024' end='65535'/>
+    </nat>
+  </forward>
+  <bridge name='virbr0' stp='on' delay='0'/>
+  <mac address='{{ libvirt_default_mac }}'/>
+  <ip address='192.168.121.1' netmask='255.255.255.0'>
+    <dhcp>
+      <range start='192.168.121.2' end='192.168.121.254'/>
+    </dhcp>
+  </ip>
+</network>

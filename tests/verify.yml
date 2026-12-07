@@ -1,0 +1,137 @@
+---
+- name: Vérification de l'état du poste après provisioning
+  hosts: localhost
+  gather_facts: true
+  tags: ["verify"]
+
+  tasks:
+
+    # ---------------------------------------------------------------
+    # Environnement utilisateur
+    # ---------------------------------------------------------------
+
+    - name: Vérifier que ~/.bash_profile existe
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/.bash_profile"
+      register: bash_profile_stat
+      failed_when: not bash_profile_stat.stat.exists
+
+    - name: Vérifier que ~/bin existe
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/bin"
+      register: bin_dir_stat
+      failed_when: not bin_dir_stat.stat.exists
+
+    - name: Vérifier que .vimrc est installé
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/.vimrc"
+      register: vimrc_stat
+      failed_when: not vimrc_stat.stat.exists
+
+    # ---------------------------------------------------------------
+    # Outils de développement
+    # ---------------------------------------------------------------
+
+    - name: Vérifier que Docker est installé
+      ansible.builtin.command: docker --version
+      changed_when: false
+      register: docker_version
+      failed_when: docker_version.rc != 0
+      when: workstation_enable_docker | default(false)
+
+    - name: Vérifier que VSCode est installé
+      ansible.builtin.command: code --version
+      changed_when: false
+      register: vscode_version
+      failed_when: vscode_version.rc != 0
+
+    - name: Vérifier que le groupe docker existe
+      ansible.builtin.command: getent group docker
+      changed_when: false
+      register: docker_group
+      failed_when: docker_group.rc != 0
+      when: workstation_enable_docker | default(false)
+
+    # ---------------------------------------------------------------
+    # Git
+    # ---------------------------------------------------------------
+
+    - name: Vérifier que ~/.ssh/config existe
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/.ssh/config"
+      register: ssh_config_stat
+      failed_when: not ssh_config_stat.stat.exists
+
+    - name: Vérifier que .gitconfig existe
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/.gitconfig"
+      register: gitconfig_stat
+      failed_when: not gitconfig_stat.stat.exists
+
+    - name: Vérifier que GitHub est dans known_hosts
+      ansible.builtin.command: ssh-keygen -F github.com -f "{{ lookup('env', 'HOME') }}/.ssh/known_hosts"
+      changed_when: false
+      # Diagnostic : l'échec n'est pas bloquant, l'assert ci-dessous vérifie le résultat
+      failed_when: false
+      register: github_known_hosts
+
+    - name: Assert GitHub known_hosts
+      ansible.builtin.assert:
+        that:
+          - github_known_hosts.rc == 0
+        fail_msg: "GitHub n'est pas dans known_hosts"
+
+    # ---------------------------------------------------------------
+    # Virtualisation
+    # ---------------------------------------------------------------
+
+    - name: Vérifier que libvirtd est actif
+      ansible.builtin.service_facts:
+
+    - name: Assert libvirtd running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services["libvirtd.service"].state == "running"
+        fail_msg: "libvirtd n'est pas actif"
+
+    - name: Vérifier que l'utilisateur est dans le groupe kvm
+      ansible.builtin.command: "id -nG {{ lookup('env', 'USER') }}"
+      changed_when: false
+      register: user_groups
+      failed_when: "'kvm' not in user_groups.stdout.split()"
+
+    - name: Vérifier que l'utilisateur est dans le groupe libvirt
+      ansible.builtin.command: "id -nG {{ lookup('env', 'USER') }}"
+      changed_when: false
+      register: user_groups2
+      failed_when: "'libvirt' not in user_groups2.stdout.split()"
+
+    # ---------------------------------------------------------------
+    # libvirt_config
+    # ---------------------------------------------------------------
+
+    - name: Vérifier que ~/.config/libvirt/libvirt.conf existe
+      ansible.builtin.stat:
+        path: "{{ lookup('env', 'HOME') }}/.config/libvirt/libvirt.conf"
+      register: libvirt_conf_stat
+      failed_when: not libvirt_conf_stat.stat.exists
+
+    - name: Vérifier que virsh utilise qemu:///system
+      ansible.builtin.command: virsh uri
+      changed_when: false
+      register: virsh_uri
+      failed_when: "'qemu:///system' not in virsh_uri.stdout"
+
+    - name: Vérifier que ip_forward est activé
+      ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+      changed_when: false
+      register: ip_forward
+      failed_when: ip_forward.stdout.strip() != "1"
+
+    # ---------------------------------------------------------------
+    # Résumé
+    # ---------------------------------------------------------------
+
+    - name: Afficher le résumé
+      ansible.builtin.debug:
+        msg: "✅ Toutes les vérifications sont passées"

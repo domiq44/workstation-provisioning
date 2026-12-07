@@ -1,0 +1,66 @@
+---
+# -------------------------------------------------------------------
+# 13. Installer ~/.ssh/config
+# -------------------------------------------------------------------
+- name: Installer ~/.ssh/config
+  ansible.builtin.template:
+    src: ssh_config.j2
+    dest: "{{ lookup('env', 'HOME') }}/.ssh/config"
+    owner: "{{ lookup('env', 'USER') }}"
+    group: "{{ lookup('env', 'USER') }}"
+    mode: "0600"
+    backup: true
+  register: ssh_config_result
+  tags:
+    - git::config
+
+- name: Afficher la sauvegarde SSH config
+  ansible.builtin.debug:
+    msg: "Sauvegarde créée : {{ ssh_config_result.backup_file }}"
+  when: ssh_config_result.backup_file is defined
+  tags:
+    - git::config
+
+# -------------------------------------------------------------------
+# 14. Installer .gitconfig
+# -------------------------------------------------------------------
+- name: Installer .gitconfig
+  ansible.builtin.template:
+    src: gitconfig.j2
+    dest: "{{ lookup('env', 'HOME') }}/.gitconfig"
+    owner: "{{ lookup('env', 'USER') }}"
+    group: "{{ lookup('env', 'USER') }}"
+    mode: "0644"
+    backup: true
+  register: gitconfig_result
+  tags:
+    - git::config
+
+- name: Afficher la sauvegarde gitconfig
+  ansible.builtin.debug:
+    msg: "{{ gitconfig_result.backup_file }}"
+  when: gitconfig_result.backup_file is defined
+  tags:
+    - git::config
+
+# -------------------------------------------------------------------
+# 15. Installer .gitignore_global
+# -------------------------------------------------------------------
+- name: Installer .gitignore_global
+  ansible.builtin.copy:
+    src: gitignore_global
+    dest: "{{ lookup('env', 'HOME') }}/.gitignore_global"
+    owner: "{{ lookup('env', 'USER') }}"
+    group: "{{ lookup('env', 'USER') }}"
+    mode: "0644"
+    backup: true
+  register: gitignore_result
+  tags:
+    - git::config
+
+- name: Afficher la sauvegarde gitignore_global
+  ansible.builtin.debug:
+    msg: "{{ gitignore_result.backup_file }}"
+  when: gitignore_result.backup_file is defined
+  tags:
+    - git::config

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# ------------------------------------------------------------
+# Pre-push hook : vérifie le code avant tout push
+# ------------------------------------------------------------
+set -euo pipefail
+
+echo "=== Pré-vérifications avant push ==="
+
+# 1. Syntaxe Ansible
+echo "-> Vérification syntaxe Ansible (site.yml)..."
+ansible-playbook site.yml --syntax-check >/dev/null 2>&1 || {
+  echo "ERREUR : syntaxe Ansible invalide (site.yml)"
+  exit 1
+}
+echo "   OK"
+
+# 2. ansible-lint
+echo "-> Exécution d'ansible-lint..."
+if command -v ansible-lint >/dev/null 2>&1; then
+  ansible-lint >/dev/null 2>&1 || {
+    echo "ERREUR : ansible-lint a trouvé des violations"
+    ansible-lint || true
+    exit 1
+  }
+  echo "   OK"
+else
+  echo "   SKIP (ansible-lint non installé)"
+fi
+
+# 3. yamllint explicite (retour plus ciblé que via make validate)
+echo "-> Vérification YAML (yamllint)..."
+if command -v yamllint >/dev/null 2>&1; then
+  yamllint . >/dev/null 2>&1 || {
+    echo "ERREUR : yamllint a trouvé des violations"
+    yamllint . || true
+    exit 1
+  }
+  echo "   OK"
+else
+  echo "   SKIP (yamllint non installé)"
+fi
+
+# 4. markdownlint explicite (retour plus ciblé que via make validate)
+echo "-> Vérification Markdown (markdownlint)..."
+if command -v markdownlint >/dev/null 2>&1 || command -v npx >/dev/null 2>&1; then
+  if command -v markdownlint >/dev/null 2>&1; then
+    markdownlint '**/*.md' >/dev/null 2>&1 || {
+      echo "ERREUR : markdownlint a trouvé des violations"
+      markdownlint '**/*.md' || true
+      exit 1
+    }
+  else
+    npx markdownlint-cli '**/*.md' >/dev/null 2>&1 || {
+      echo "ERREUR : markdownlint a trouvé des violations"
+      npx markdownlint-cli '**/*.md' || true
+      exit 1
+    }
+  fi
+  echo "   OK"
+else
+  echo "   SKIP (markdownlint non installé)"
+fi
+
+# 5. Détection d'espacements / tabulations problématiques
+echo "-> Vérification des espaces de fin de ligne (git diff --check)..."
+git diff --check --cached >/dev/null 2>&1 || {
+  echo "ERREUR : erreurs d'espacement détectées dans les modifications indexées"
+  git diff --check --cached || true
+  exit 1
+}
+echo "   OK"
+
+# 6. Détection de secrets potentiels en dur
+echo "-> Recherche de secrets potentiels en dur..."
+SECRET_PATTERNS='(api[_-]?key|api[_-]?secret|secret[_-]?key|private[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|pwd|github[_-]?token|gitlab[_-]?token|aws[_-]?secret|azure[_-]?secret|ghp_|glpat_)'
+if grep -rniE "$SECRET_PATTERNS" --include="*.yml" --include="*.yaml" --include="*.sh" --include="*.md" --include="*.j2" --include="*.conf" . 2>/dev/null | grep -v ".git/" | grep -v ".vault/" | grep -v "all.yml.example" | grep -v "vault_pass" | grep -v "no_log: true" >/dev/null 2>&1; then
+  echo "ATTENTION : motifs de secrets potentiels détectés (vérification manuelle requise)"
+  grep -rniE "$SECRET_PATTERNS" --include="*.yml" --include="*.yaml" --include="*.sh" --include="*.md" --include="*.j2" --include="*.conf" . 2>/dev/null | grep -v ".git/" | grep -v ".vault/" | grep -v "all.yml.example" | grep -v "vault_pass" | grep -v "no_log: true" || true
+  # Ne pas bloquer le push, juste avertir
+else
+  echo "   OK (aucun secret en dur détecté)"
+fi
+
+# 7. make validate (grille complète)
+echo "-> Exécution de make validate..."
+make validate >/dev/null 2>&1 || {
+  echo "ERREUR : make validate a échoué"
+  make validate || true
+  exit 1
+}
+echo "   OK"
+
+echo "=== Toutes les vérifications sont passées. Push autorisé. ==="
+exit 0

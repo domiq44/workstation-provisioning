@@ -1,0 +1,30 @@
+---
+- name: Configurer l'environnement bash
+  ansible.builtin.include_tasks: bash.yml
+  tags:
+    - user_env
+    - user_env::bash
+
+- name: Installer les scripts binaires
+  ansible.builtin.include_tasks: binfiles.yml
+  tags:
+    - user_env
+    - user_env::binfiles
+
+- name: Installer les dotfiles
+  ansible.builtin.include_tasks: dotfiles.yml
+  tags:
+    - user_env
+    - user_env::dotfiles
+
+- name: Installer les paquets système
+  ansible.builtin.include_tasks: packages.yml
+  tags:
+    - user_env
+    - user_env::packages
+
+- name: Installer Vagrant
+  ansible.builtin.include_tasks: vagrant.yml
+  tags:
+    - user_env
+    - user_env::vagrant

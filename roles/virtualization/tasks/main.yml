@@ -1,0 +1,100 @@
+---
+# 1. Vérification CPU
+- name: Vérifier support CPU (vmx/svm)
+  # Aucun module Ansible natif ne permet de vérifier les flags de virtualisation CPU (vmx/svm)
+  ansible.builtin.command: grep -E "(vmx|svm)" /proc/cpuinfo
+  register: virtualization_cpu_check
+  failed_when: virtualization_cpu_check.rc != 0
+  changed_when: false
+
+# 2. Installation des paquets de virtualisation
+- name: Installer les paquets de virtualisation
+  become: true
+  ansible.builtin.dnf:
+    name: "{{ virtualization_packages }}"
+    state: present
+  tags:
+    - virtualization::packages
+
+# 3. Activation libvirtd
+- name: Récupérer les faits des services systemd
+  ansible.builtin.service_facts:
+
+- name: Activer libvirtd
+  become: true
+  ansible.builtin.systemd_service:
+    name: libvirtd
+    enabled: true
+  when: "'libvirtd.service' in ansible_facts.services"
+  tags:
+    - virtualization::libvirtd
+
+- name: Démarrer libvirtd
+  become: true
+  ansible.builtin.systemd_service:
+    name: libvirtd
+    state: started
+  when:
+    - "'libvirtd.service' in ansible_facts.services"
+    - ansible_facts.services['libvirtd.service'].state != 'running'
+  tags:
+    - virtualization::libvirtd
+
+# 4. Ajouter l’utilisateur aux groupes kvm + libvirt
+- name: Vérifier si le groupe kvm existe
+  ansible.builtin.command: getent group kvm
+  register: virtualization_kvm_group_check
+  changed_when: false
+  failed_when: false
+
+- name: Définir si le groupe kvm existe
+  ansible.builtin.set_fact:
+    virtualization_kvm_group_exists: "{{ virtualization_kvm_group_check.rc == 0 }}"
+  changed_when: false
+
+- name: Ajouter l'utilisateur au groupe kvm
+  become: true
+  ansible.builtin.user:
+    name: "{{ virtualization_user }}"
+    groups: kvm
+    append: true
+  when: virtualization_kvm_group_exists
+  tags:
+    - virtualization::groups
+
+- name: Vérifier si le groupe libvirt existe
+  ansible.builtin.command: getent group libvirt
+  register: virtualization_libvirt_group_check
+  changed_when: false
+  failed_when: false
+
+- name: Définir si le groupe libvirt existe
+  ansible.builtin.set_fact:
+    virtualization_libvirt_group_exists: "{{ virtualization_libvirt_group_check.rc == 0 }}"
+  changed_when: false
+
+- name: Ajouter l'utilisateur au groupe libvirt
+  become: true
+  ansible.builtin.user:
+    name: "{{ virtualization_user }}"
+    groups: libvirt
+    append: true
+  when: virtualization_libvirt_group_exists
+  tags:
+    - virtualization::groups
+
+# 5. Autoriser le groupe libvirt à gérer libvirtd via polkit
+- name: Autoriser libvirt via polkit
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/polkit-1/rules.d/50-libvirt.rules
+    mode: "0644"
+    content: |
+      polkit.addRule(function(action, subject) {
+          if (action.id == "org.libvirt.unix.manage" &&
+              subject.isInGroup("libvirt")) {
+              return polkit.Result.YES;
+          }
+      });
+  tags:
+    - virtualization::polkit
